@@ -13,7 +13,7 @@
      폼을 써 보고 전송 흐름까지 확인할 수 있지만, 실제로 저장되지는 않는다.
    ============================================================ */
 
-const APPS_SCRIPT_URL = '';
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfobrvvpO76BPLBkxVBvxNQdKRpJwMP-sbbiwrhAS1KqPqz4PsoWnpdmvGVKErzUhg/exec';
 
 (function () {
   'use strict';
