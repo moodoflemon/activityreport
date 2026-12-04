@@ -13,14 +13,14 @@
   --line-strong: #e6d2bf;
   --accent: #d97746;
   --accent-hover: #c9683b;
-  --accent-deep: #b35e34;
-  --accent-deep-hover: #9c5029;
+  --accent-deep: #c2683c;
+  --accent-deep-hover: #ab5a31;
   --accent-ink: #9a4d28;
   --accent-soft: #fdf0e6;
   --accent-soft-2: #f8dfd0;
   --danger: #b0462f;
   --danger-soft: #fbeae5;
-  --ok: #b35e34;
+  --ok: #c2683c;
   --r: 14px;
   --shadow: 0 1px 2px rgba(74, 56, 46, 0.04), 0 14px 30px -22px rgba(120, 72, 44, 0.28);
   --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard",
@@ -280,7 +280,7 @@ body {
   background: var(--accent-deep);
   border-color: var(--accent-deep);
   color: #fff;
-  box-shadow: 0 6px 14px -12px rgba(179, 94, 52, 0.85);
+  box-shadow: 0 6px 14px -12px rgba(194, 104, 60, 0.85);
 }
 
 .chip:has(input:focus-visible) {
@@ -293,7 +293,7 @@ body {
   background: var(--accent-deep);
   border-color: var(--accent-deep);
   color: #fff;
-  box-shadow: 0 6px 14px -12px rgba(179, 94, 52, 0.85);
+  box-shadow: 0 6px 14px -12px rgba(194, 104, 60, 0.85);
 }
 
 /* ---------- 안내 문구 / 수량 / 금액 ---------- */
@@ -403,7 +403,7 @@ body {
 .btn--primary {
   background: var(--accent-deep);
   color: #fff;
-  box-shadow: 0 10px 22px -18px rgba(179, 94, 52, 1);
+  box-shadow: 0 10px 22px -18px rgba(194, 104, 60, 1);
 }
 
 .btn--primary:hover { background: var(--accent-deep-hover); }
