@@ -347,6 +347,9 @@ body {
   background: var(--accent-soft);
 }
 
+/* 항목을 하나도 고르지 않았을 때는 합계 상자를 감춘다 */
+.amount[hidden] { display: none !important; }
+
 .amount__label { font-size: 12.5px; font-weight: 700; color: var(--accent-ink); }
 
 .amount__value {

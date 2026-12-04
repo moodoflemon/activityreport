@@ -487,11 +487,14 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfobrvvpO76BPL
       for (let i = 0; i < state.rows.length; i++) {
         const other = state.rows[i];
         if (other.key === key || other.itemId !== id) continue;
-        const merged = rowQty(other) + rowQty(row);
+        const before = rowQty(other);
+        const merged = before + rowQty(row);
         other.qty = String(merged);
         removeRowSilently(key);
         renderItems();
-        toast('이미 넣은 항목이에요 · 수량을 한 줄로 합쳤어요');
+        toast(merged > before
+          ? '이미 넣은 항목이에요 · 수량을 한 줄로 합쳤어요'
+          : '이미 넣은 항목이에요 · 위 줄에서 수량을 고쳐 주세요');
         return;
       }
     }
