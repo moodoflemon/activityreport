@@ -37,6 +37,20 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfobrvvpO76BPL
     none:             { no: 0,  name: '해당없음 (월 기본관리 포함)', unit: '', kind: 'none', amount: 0, desc: '월 기본관리 범위에 포함되는 활동 — 추가 용역대금 없음' }
   };
 
+  /* 드롭다운에 보여 줄 순서·묶음 (값은 위 ITEMS 의 키) */
+  const ITEM_GROUPS = [
+    { label: '월 고정 · 방문·출장', ids: ['monthly', 'visit-capital', 'trip-day', 'trip-stay', 'trip-extra', 'handoff'] },
+    { label: '프로젝트 단계', ids: ['pre-req', 'quote', 'contract', 'purchase', 'delivery-coord'] },
+    { label: '현장 · 정산', ids: ['onsite-delivery', 'aftercare'] },
+    { label: '성과', ids: ['incentive'] },
+    { label: '기타', ids: ['none'] }
+  ];
+
+  /* 같은 활동에 두 항목이 겹칠 때 띄우는 안내 (수도권 방문 + 프로젝트 단계) */
+  const OVERLAP_PRIMARY = ['visit-capital'];
+  const OVERLAP_WITH = ['pre-req', 'quote', 'contract', 'purchase', 'delivery-coord', 'aftercare'];
+  const MAX_ITEMS = 6;
+
   const PIN_KEY = 'activity-report:pin';
   const CONNECTED = /^https:\/\/script\.google(usercontent)?\.com\/macros\/s\/.+\/exec/.test(String(APPS_SCRIPT_URL).trim());
 
@@ -59,11 +73,13 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfobrvvpO76BPL
   }
 
   /* ---------- 상태 ---------- */
+  let rowSeq = 0;
+
   const state = {
     pin: '',
     channel: '',
-    itemId: '',
-    qty: '',
+    /* 용역료 항목 — 한 줄이 항목 1개. 첫 줄은 늘 하나 두고 '+'로 늘린다 */
+    rows: [newRow('')],
     sending: false
   };
 
@@ -82,12 +98,9 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfobrvvpO76BPL
     fContent: $('fContent'),
     contentCount: $('contentCount'),
     fResult: $('fResult'),
-    fItem: $('fItem'),
-    itemHint: $('itemHint'),
-    qtyBox: $('qtyBox'),
-    qtyLabel: $('qtyLabel'),
-    fQty: $('fQty'),
-    qtyUnit: $('qtyUnit'),
+    itemRows: $('itemRows'),
+    addItemBtn: $('addItemBtn'),
+    itemWarn: $('itemWarn'),
     amountBox: $('amountBox'),
     amountValue: $('amountValue'),
     fExpense: $('fExpense'),
@@ -221,11 +234,11 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfobrvvpO76BPL
 
   /* ---------- 용역료 항목 / 금액 ---------- */
 
-  function itemAmount(item, qty) {
-    if (!item) return 0;
-    if (item.kind === 'rate') return Math.floor(num(qty) * item.rate);
-    if (item.kind === 'none') return 0;
-    return Math.round(item.amount * num(qty));
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
   }
 
   function num(value) {
@@ -233,69 +246,294 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfobrvvpO76BPL
     return Number.isFinite(n) ? n : 0;
   }
 
-  function syncItem() {
-    const id = dom.fItem.value;
-    state.itemId = id;
-    const item = ITEMS[id] || null;
+  function itemAmount(item, qty) {
+    if (!item) return 0;
+    if (item.kind === 'rate') return Math.floor(num(qty) * item.rate);
+    if (item.kind === 'none') return 0;
+    return Math.round(item.amount * num(qty));
+  }
+
+  function newRow(itemId, qty) {
+    rowSeq += 1;
+    return {
+      key: 'r' + rowSeq,
+      itemId: itemId || '',
+      qty: qty === undefined || qty === null ? '' : String(qty)
+    };
+  }
+
+  function rowByKey(key) {
+    for (let i = 0; i < state.rows.length; i++) {
+      if (state.rows[i].key === key) return state.rows[i];
+    }
+    return null;
+  }
+
+  function rowItem(row) {
+    return row && ITEMS[row.itemId] ? ITEMS[row.itemId] : null;
+  }
+
+  function rowQty(row) {
+    const item = rowItem(row);
+    if (!item || item.kind === 'none') return 0;
+    return num(row.qty);
+  }
+
+  function rowAmount(row) {
+    const item = rowItem(row);
+    return item ? itemAmount(item, rowQty(row)) : 0;
+  }
+
+  function totalAmount() {
+    let sum = 0;
+    state.rows.forEach((row) => { sum += rowAmount(row); });
+    return sum;
+  }
+
+  function itemLabel(id) {
+    const item = ITEMS[id];
+    if (!item) return '';
+    if (id === 'incentive') return item.no + '. ' + item.name + ' (확정이익의 3%)';
+    if (!item.no) return item.name;
+    return item.no + '. ' + item.name;
+  }
+
+  function buildItemSelect(value) {
+    const select = el('select', 'input input--select item__select');
+    const empty = el('option', null, '선택해 주세요');
+    empty.value = '';
+    select.appendChild(empty);
+
+    ITEM_GROUPS.forEach((group) => {
+      const optgroup = document.createElement('optgroup');
+      optgroup.label = group.label;
+      group.ids.forEach((id) => {
+        if (!ITEMS[id]) return;
+        const option = el('option', null, itemLabel(id));
+        option.value = id;
+        optgroup.appendChild(option);
+      });
+      select.appendChild(optgroup);
+    });
+
+    select.value = value || '';
+    return select;
+  }
+
+  function buildItemRow(row, index) {
+    const item = rowItem(row);
+    const wrap = el('div', 'item' + (item ? ' is-on' : ''));
+    wrap.dataset.key = row.key;
+
+    const top = el('div', 'item__top');
+    const select = buildItemSelect(row.itemId);
+    select.setAttribute('aria-label', '용역료 항목 ' + (index + 1));
+    select.addEventListener('change', () => onSelectItem(row.key, select.value));
+    top.appendChild(select);
+
+    if (state.rows.length > 1) {
+      const remove = el('button', 'item__remove', '✕');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', '용역료 항목 ' + (index + 1) + ' 삭제');
+      remove.addEventListener('click', () => removeItem(row.key));
+      top.appendChild(remove);
+    }
+    wrap.appendChild(top);
 
     if (!item) {
-      dom.itemHint.textContent = '항목을 고르면 단가와 입력할 값이 표시됩니다.';
-      dom.qtyBox.hidden = true;
-      dom.amountBox.hidden = true;
-      return;
+      wrap.appendChild(el('p', 'item__empty', '항목을 고르면 단가와 입력할 값이 표시돼요.'));
+      return wrap;
     }
 
     if (item.kind === 'none') {
-      dom.itemHint.innerHTML = '<b>월 기본관리 범위에 포함되는 활동</b>이에요. 추가 용역대금은 없고, 활동 기록만 남습니다.';
-      dom.qtyBox.hidden = true;
-      dom.amountBox.hidden = false;
-      dom.amountValue.textContent = '0원';
-      return;
+      const note = el('p', 'hint item__hint');
+      note.innerHTML = '<b>월 기본관리 범위에 포함되는 활동</b>이에요. 추가 용역대금은 없고, 활동 기록만 남습니다.';
+      wrap.appendChild(note);
+      wrap.appendChild(el('p', 'item__none', '0원'));
+      return wrap;
     }
 
-    if (item.kind === 'rate') {
-      dom.itemHint.innerHTML = '단가 <b>확정이익의 3%</b> · ' + item.desc;
-      dom.qtyBox.hidden = false;
-      dom.qtyLabel.textContent = '확정이익 (원)';
-      dom.qtyUnit.textContent = '원';
-      dom.fQty.placeholder = '예) 5000000';
-      dom.fQty.value = state.qty ? nf.format(num(state.qty)) : '';
-      dom.amountBox.hidden = false;
-      dom.amountValue.textContent = won(itemAmount(item, state.qty));
-      return;
-    }
+    const hint = el('p', 'hint item__hint');
+    hint.innerHTML = item.kind === 'rate'
+      ? '단가 <b>확정이익의 3%</b> · ' + item.desc
+      : '단가 <b>' + won(item.amount) + ' / ' + item.unit + '</b> · ' + item.desc;
+    wrap.appendChild(hint);
 
-    dom.itemHint.innerHTML = '단가 <b>' + won(item.amount) + ' / ' + item.unit + '</b> · ' + item.desc;
-    dom.qtyBox.hidden = false;
-    dom.qtyLabel.textContent = '수량 (' + item.unit + ')';
-    dom.qtyUnit.textContent = item.unit;
-    dom.fQty.placeholder = '0';
-    dom.fQty.value = state.qty ? String(num(state.qty)) : '1';
-    if (!state.qty) state.qty = '1';
-    dom.amountBox.hidden = false;
-    dom.amountValue.textContent = won(itemAmount(item, state.qty));
+    const calc = el('div', 'item__calc');
+    const inputId = 'qty-' + row.key;
+    const label = el('label', 'item__qty-label', item.kind === 'rate' ? '확정이익' : '수량 (' + item.unit + ')');
+    label.setAttribute('for', inputId);
+    calc.appendChild(label);
+
+    const input = el('input', 'input input--qty item__qty');
+    input.id = inputId;
+    input.type = 'text';
+    input.inputMode = 'numeric';
+    input.autocomplete = 'off';
+    input.placeholder = item.kind === 'rate' ? '예) 5000000' : '0';
+    input.value = row.qty === '' ? '' : (item.kind === 'rate' ? nf.format(num(row.qty)) : String(num(row.qty)));
+    input.addEventListener('input', () => {
+      if (item.kind === 'rate') {
+        const raw = digits(input.value).slice(0, 12);
+        row.qty = raw;
+        input.value = raw ? nf.format(Number(raw)) : '';
+      } else {
+        const raw = digits(input.value).slice(0, 3);
+        row.qty = raw;
+        if (input.value !== raw) input.value = raw;
+      }
+      if (dom.amountValue) dom.amountValue.textContent = won(totalAmount());
+      updateRowSub(row.key);
+    });
+    input.addEventListener('blur', () => {
+      if (item.kind !== 'rate') return;
+      const value = num(row.qty);
+      input.value = value ? nf.format(value) : '';
+    });
+    calc.appendChild(input);
+    calc.appendChild(el('span', 'qty__unit', item.kind === 'rate' ? '원' : item.unit));
+
+    const sub = el('span', 'item__sub');
+    sub.dataset.sub = row.key;
+    calc.appendChild(sub);
+    wrap.appendChild(calc);
+
+    return wrap;
   }
 
-  function onQtyInput() {
-    const item = ITEMS[state.itemId];
-    if (!item) return;
-    if (item.kind === 'rate') {
-      const raw = digits(dom.fQty.value).slice(0, 12);
-      state.qty = raw;
-      dom.fQty.value = raw ? nf.format(Number(raw)) : '';
-    } else {
-      const raw = digits(dom.fQty.value).slice(0, 3);
-      state.qty = raw;
-      if (dom.fQty.value !== raw) dom.fQty.value = raw;
+  function renderItems() {
+    if (!dom.itemRows) return;
+    dom.itemRows.innerHTML = '';
+    state.rows.forEach((row, index) => {
+      dom.itemRows.appendChild(buildItemRow(row, index));
+    });
+    syncTotals();
+  }
+
+  function updateRowSub(key) {
+    const row = rowByKey(key);
+    if (!row || !dom.itemRows) return;
+    const node = dom.itemRows.querySelector('[data-sub="' + key + '"]');
+    if (!node) return;
+    const item = rowItem(row);
+    if (!item) { node.textContent = ''; return; }
+    const amount = rowAmount(row);
+    node.textContent = won(amount);
+    node.classList.toggle('is-zero', amount === 0);
+  }
+
+  function syncTotals() {
+    const has = state.rows.some((row) => !!rowItem(row));
+    if (dom.amountBox) dom.amountBox.hidden = !has;
+    if (dom.amountValue) dom.amountValue.textContent = won(totalAmount());
+    state.rows.forEach((row) => updateRowSub(row.key));
+    syncOverlapHint();
+  }
+
+  /* 수도권 방문 + 프로젝트 단계가 함께 찍히면 부드럽게 한 번 안내한다 */
+  function syncOverlapHint() {
+    if (!dom.itemWarn) return;
+    const ids = state.rows.map((row) => row.itemId).filter(Boolean);
+    const hit = OVERLAP_PRIMARY.some((id) => ids.indexOf(id) >= 0)
+      && OVERLAP_WITH.some((id) => ids.indexOf(id) >= 0);
+
+    if (!hit) {
+      dom.itemWarn.hidden = true;
+      dom.itemWarn.classList.remove('is-in');
+      return;
     }
-    dom.amountValue.textContent = won(itemAmount(item, state.qty));
+    if (dom.itemWarn.hidden) {
+      dom.itemWarn.hidden = false;
+      dom.itemWarn.classList.remove('is-in');
+      void dom.itemWarn.offsetWidth;   /* 애니메이션을 새로 시작시킨다 */
+      dom.itemWarn.classList.add('is-in');
+    }
+  }
+
+  function removeRowSilently(key) {
+    for (let i = 0; i < state.rows.length; i++) {
+      if (state.rows[i].key === key) { state.rows.splice(i, 1); return; }
+    }
+  }
+
+  function removeItem(key) {
+    if (state.rows.length <= 1) return;
+    removeRowSilently(key);
+    renderItems();
+  }
+
+  function addItem() {
+    if (state.rows.length >= MAX_ITEMS) {
+      toast('한 보고에는 항목을 ' + MAX_ITEMS + '개까지 넣을 수 있어요');
+      return;
+    }
+    const row = newRow('');
+    state.rows.push(row);
+    renderItems();
+
+    const select = dom.itemRows ? dom.itemRows.querySelector('[data-key="' + row.key + '"] select') : null;
+    if (select) {
+      select.focus();
+      if (select.scrollIntoView) select.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  function onSelectItem(key, id) {
+    const row = rowByKey(key);
+    if (!row) return;
+
+    /* 이미 넣은 항목을 또 고르면 수량을 합쳐 한 줄로 정리한다 */
+    if (id) {
+      for (let i = 0; i < state.rows.length; i++) {
+        const other = state.rows[i];
+        if (other.key === key || other.itemId !== id) continue;
+        const merged = rowQty(other) + rowQty(row);
+        other.qty = String(merged);
+        removeRowSilently(key);
+        renderItems();
+        toast('이미 넣은 항목이에요 · 수량을 한 줄로 합쳤어요');
+        return;
+      }
+    }
+
+    row.itemId = id;
+    const item = ITEMS[id] || null;
+    row.qty = item && item.kind === 'count' ? '1' : '';
+    renderItems();
+
+    const input = dom.itemRows ? dom.itemRows.querySelector('[data-key="' + key + '"] .item__qty') : null;
+    if (input) input.focus();
   }
 
   /* ---------- 전송 ---------- */
 
+  /* 고른 항목들 — '해당없음'만 있으면 그것 하나, 다른 항목이 있으면 '해당없음'은 빠진다 */
+  function payloadItems() {
+    const list = [];
+    state.rows.forEach((row) => {
+      const item = rowItem(row);
+      if (!item) return;
+      list.push({ id: row.itemId, item: item, qty: rowQty(row), amount: rowAmount(row) });
+    });
+    const real = list.filter((entry) => entry.item.kind !== 'none');
+    return real.length ? real : list;
+  }
+
+  /* 두 항목 이상일 때 항목명 칸에 들어가는 한 줄 요약 — 예) 수도권 방문(1), 계약 성사 지원(1) */
+  function itemNameText(entry) {
+    const item = entry.item;
+    if (item.kind === 'none') return item.name;
+    if (item.kind === 'rate') return item.name + '(확정이익 ' + nf.format(entry.qty) + ')';
+    return item.name + '(' + entry.qty + ')';
+  }
+
   function buildPayload() {
-    const item = ITEMS[state.itemId] || null;
-    const qty = item && item.kind !== 'none' ? num(state.qty) : 0;
+    const entries = payloadItems();
+    const single = entries.length <= 1;
+    const first = entries[0] || null;
+    let total = 0;
+    entries.forEach((entry) => { total += entry.amount; });
+
     return {
       pin: state.pin,
       date: dom.fDate.value || '',
@@ -304,10 +542,13 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfobrvvpO76BPL
       purpose: (dom.fPurpose.value || '').trim(),
       content: (dom.fContent.value || '').trim(),
       result: (dom.fResult.value || '').trim(),
-      itemId: item ? state.itemId : '',
-      itemName: item ? item.name : '',
-      qty: item && item.kind !== 'none' ? qty : '',
-      amount: item ? itemAmount(item, qty) : 0,
+      /* 항목 1개면 지금까지와 똑같은 형식 그대로.
+         두 항목 이상이면 시트의 한 칸에 담기도록 ID는 쉼표로 잇고,
+         수량은 항목명 뒤에 (수량)으로 붙여 오피스가 그대로 읽을 수 있게 한다. */
+      itemId: entries.map((entry) => entry.id).join(','),
+      itemName: single && first ? first.item.name : entries.map(itemNameText).join(', '),
+      qty: single && first && first.item.kind !== 'none' ? first.qty : '',
+      amount: total,
       expense: num(dom.fExpense.value),
       proof: (dom.fProof.value || '').trim()
     };
@@ -320,10 +561,16 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfobrvvpO76BPL
     if (payload.channel === '직접입력') return '3. 어떤 방식이었는지 적어 주세요.';
     if (!payload.purpose) return '4. 활동 목적을 적어 주세요.';
     if (!payload.content) return '5. 수행 내용을 적어 주세요.';
-    if (payload.itemId && payload.itemId !== 'none') {
-      const item = ITEMS[payload.itemId];
-      if (item && item.kind === 'rate' && !num(state.qty)) return '7. 확정이익 금액을 적어 주세요.';
-      if (item && item.kind === 'count' && !num(state.qty)) return '7. 수량을 1 이상으로 적어 주세요.';
+
+    const entries = payloadItems();
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (entry.item.kind === 'rate' && !entry.qty) {
+        return '7. ' + entry.item.name + ' 확정이익 금액을 적어 주세요.';
+      }
+      if (entry.item.kind === 'count' && !entry.qty) {
+        return '7. ' + entry.item.name + ' 수량을 1 이상으로 적어 주세요.';
+      }
     }
     return '';
   }
@@ -350,13 +597,12 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfobrvvpO76BPL
   }
 
   function renderDone(payload, preview) {
-    const item = ITEMS[payload.itemId] || null;
     const rows = [
       ['일자', payload.date],
       ['거래처 / 담당자', payload.client],
       ['장소 / 방식', payload.channel],
       ['활동 목적', payload.purpose],
-      ['용역료 항목', item ? item.name : '—'],
+      ['용역료 항목', payload.itemName || '—'],
       ['예상 용역대금', won(payload.amount)],
       ['승인 실비', won(payload.expense)]
     ];
@@ -427,19 +673,16 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfobrvvpO76BPL
     dom.fPurpose.value = '';
     dom.fContent.value = '';
     dom.fResult.value = '';
-    dom.fItem.value = '';
     dom.fExpense.value = '';
     dom.fProof.value = '';
     dom.fChannelEtc.value = '';
     dom.fChannelEtc.hidden = true;
-    dom.fQty.value = '';
-    state.qty = '';
-    state.itemId = '';
+    state.rows = [newRow('')];
     state.channel = '';
     const radios = dom.channelChips ? dom.channelChips.querySelectorAll('input[type="radio"]') : [];
     Array.prototype.forEach.call(radios, (radio) => { radio.checked = false; });
     setChannel('');
-    syncItem();
+    renderItems();
     dom.contentCount.textContent = '0 / 1000';
     clearError();
     if (dom.done) dom.done.hidden = true;
@@ -465,16 +708,7 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfobrvvpO76BPL
       });
     }
 
-    if (dom.fItem) dom.fItem.addEventListener('change', () => {
-      state.qty = '';
-      syncItem();
-    });
-
-    if (dom.fQty) dom.fQty.addEventListener('input', onQtyInput);
-    if (dom.fQty) dom.fQty.addEventListener('blur', () => {
-      const item = ITEMS[state.itemId];
-      if (item && item.kind === 'rate') dom.fQty.value = state.qty ? nf.format(num(state.qty)) : '';
-    });
+    if (dom.addItemBtn) dom.addItemBtn.addEventListener('click', addItem);
 
     if (dom.fContent) {
       dom.fContent.addEventListener('input', () => {
@@ -519,7 +753,7 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyfobrvvpO76BPL
   function init() {
     dom.fDate.value = todayValue();
     setChannel('');
-    syncItem();
+    renderItems();
     bind();
 
     if (CONNECTED) {

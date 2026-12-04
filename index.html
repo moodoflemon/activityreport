@@ -9,7 +9,7 @@
 <meta name="color-scheme" content="light">
 <meta name="format-detection" content="telephone=no">
 <title>건별 활동 보고</title>
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 
@@ -105,45 +105,18 @@
     <div class="row row--top">
       <div class="row__label"><span class="row__no">7</span><span>용역료 항목</span></div>
       <div class="row__field">
-        <select class="input input--select" id="fItem" aria-describedby="itemHint">
-          <option value="">선택해 주세요</option>
-          <optgroup label="월 고정 · 방문·출장">
-            <option value="monthly">1. 월 기본관리</option>
-            <option value="visit-capital">2. 수도권 방문</option>
-            <option value="trip-day">3. 비수도권 당일</option>
-            <option value="trip-stay">4. 비수도권 숙박</option>
-            <option value="trip-extra">5. 동일 출장 추가</option>
-            <option value="handoff">6. 샘플·물품 전달</option>
-          </optgroup>
-          <optgroup label="프로젝트 단계">
-            <option value="pre-req">7. 사전 요구사항</option>
-            <option value="quote">8. 견적·조건 협의</option>
-            <option value="contract">9. 계약 성사 지원</option>
-            <option value="purchase">10. 매입·발주 조율</option>
-            <option value="delivery-coord">11. 납품 조율</option>
-          </optgroup>
-          <optgroup label="현장 · 정산">
-            <option value="onsite-delivery">12. 현장 납품 지원</option>
-            <option value="aftercare">13. 정산·사후관리</option>
-          </optgroup>
-          <optgroup label="성과">
-            <option value="incentive">14. 성과 인센티브 (확정이익의 3%)</option>
-          </optgroup>
-          <optgroup label="기타">
-            <option value="none">해당없음 (월 기본관리 포함)</option>
-          </optgroup>
-        </select>
+        <div class="items" id="itemRows"></div>
 
-        <p class="hint" id="itemHint">항목을 고르면 단가와 입력할 값이 표시됩니다.</p>
+        <button class="btn btn--ghost btn--add" type="button" id="addItemBtn">
+          <span aria-hidden="true">＋</span> 항목 추가
+        </button>
 
-        <div class="qty" id="qtyBox" hidden>
-          <label class="qty__label" id="qtyLabel" for="fQty">수량</label>
-          <div class="qty__line">
-            <input class="input input--qty" id="fQty" type="text" inputmode="numeric"
-                   autocomplete="off" placeholder="0" value="1">
-            <span class="qty__unit" id="qtyUnit">건</span>
-          </div>
-        </div>
+        <p class="hint" id="itemHint">항목을 고르면 단가와 입력할 값이 표시됩니다. 한 보고에 항목이 여러 개면 <b>＋ 항목 추가</b>로 넣어 주세요.</p>
+
+        <p class="items__warn" id="itemWarn" role="status" hidden>
+          <span class="items__warn-title">동일 활동이면 높은 금액 1개만 적용</span>
+          <span class="items__warn-text">별도 날짜에 독립된 업무였거나 사전에 서면 합의한 경우에만 합산해요.</span>
+        </p>
 
         <div class="amount" id="amountBox" hidden>
           <span class="amount__label">예상 용역대금</span>
@@ -200,6 +173,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
